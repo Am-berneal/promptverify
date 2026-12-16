@@ -1,0 +1,32 @@
+{
+  "name": "@promptverify/cli",
+  "version": "0.1.0",
+  "description": "Local-first prompt-injection scanner that verifies its own fixes by re-attacking the patched code.",
+  "type": "commonjs",
+  "bin": {
+    "promptverify": "./bin/cli.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "demo"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "scan": "node bin/cli.js scan ./demo",
+    "verify": "node bin/cli.js verify ./demo"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^12.1.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.3"
+  }
+}
