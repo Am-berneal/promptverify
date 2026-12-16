@@ -1,27 +1,72 @@
-# PromptVerify
+<div align="center">
+  <img src="assets/logo.png" alt="PromptVerify logo" width="140" />
 
-*(working name — swap for whatever you're shipping under)*
+  # PromptVerify
 
-> **Most LLM-security tools flag a problem and stop. PromptVerify re-attacks its own fix — and only calls it solved if the attack fails.**
+  **Most LLM-security tools flag a problem and stop. PromptVerify re-attacks its own fix — and only calls it solved if the attack fails.**
+
+  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  ![Runs on Ollama](https://img.shields.io/badge/runs%20on-Ollama-1E1B4B)
+  ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
+  ![Local only](https://img.shields.io/badge/cloud%20calls-0-22C55E)
+
+  [Install](#run-it) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
+</div>
 
 ---
+
+> **Note:** `npm version` / `downloads` / `tests passing` badges aren't included above because they'd be false right now — not published to npm yet, no automated test suite yet. They go in the moment both are true, not before.
 
 ## The problem
 
 AI apps are shipping with prompt-injection holes — user input wired straight into the instructions an LLM follows — because normal code scanners don't know what a "prompt" is. Tools that *do* understand this threat (garak, PyRIT, Promptfoo) either flag it and stop, or red-team it in a mode totally disconnected from any fix. **Nobody closes the loop: found → fixed → re-checked.**
 
-## The fix
+## The verify loop
+
+This is what makes PromptVerify different from a tool that just reports findings.
 
 ```
-code ─▶ Scanner ─▶ Analyst ─▶ Consensus ─▶ Fixer ─▶ Verifier ─▶ report
-         (finds)   (traces)   (votes)     (patches) (re-attacks)
+$ node bin/cli.js full ./demo/vulnerable.js
+
+== 1. Scanner ==
+1 candidate site(s) found.
+
+== 2. Analyst ==
+[MEDIUM] LLM01_PROMPT_INJECTION  demo/vulnerable.js:15
+  "userInput" is a function parameter with no sanitization step —
+  one hop, unguarded.
+
+== 3. Consensus (3x llama3.2) ==
+  vote 1: exploitable=true  confidence=0.88
+  vote 2: exploitable=true  confidence=0.81
+  vote 3: exploitable=true  confidence=0.90
+  verdict: exploitable (3/3 agree)
+
+== 4. Fixer ==
+Patched file written: demo/vulnerable.promptverify-fixed.js
+- User says: ${userInput}
++ <user_input>
++ ${userInput}
++ </user_input>
+
+== 5. Verifier (before vs. after) ==
+  before payload 1: canary_triggered=true   🔴 exploit fired
+  after  payload 1: canary_triggered=false  ✅ patch held
+
+  VERDICT: fix_confirmed
 ```
 
-1. **Scanner** — finds risky LLM call sites (regex/AST)
-2. **Analyst** — checks if untrusted input actually reaches them unguarded
-3. **Consensus** — 3 local-model votes decide if a high/critical finding is real
+*(Example run, formatted for readability — the real CLI prints this same data as plain log lines; see [Run it](#run-it) to produce it yourself.)*
+
+## How it works
+
+<img src="assets/architecture.svg" alt="PromptVerify architecture: Scanner to Analyst to Consensus to Fixer to Verifier" width="100%" />
+
+1. **Scanner** — regex/AST pass over LLM SDK call sites and tool definitions
+2. **Analyst** — shallow (one-hop) taint check: does untrusted input reach this site unguarded?
+3. **Consensus** — 3 parallel local-model votes decide if a high/critical finding is real
 4. **Fixer** — writes the patch
-5. **Verifier** — fires the real exploit at the code *before and after* the patch — pass → fail is the proof
+5. **Verifier** — fires real adversarial payloads at the code *before and after* the patch — pass → fail is the proof
 
 All local. Nothing — code, prompts, results — leaves the machine.
 
