@@ -5,11 +5,14 @@
 
   **Most LLM-security tools flag a problem and stop. PromptVerify re-attacks its own fix — and only calls it solved if the attack fails.**
 
+  **Free and open source. No API keys. No cloud calls — everything runs on your machine via Ollama.**
+
   [![npm version](https://img.shields.io/npm/v/promptverify.svg)](https://www.npmjs.com/package/promptverify)
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
   ![Runs on Ollama](https://img.shields.io/badge/runs%20on-Ollama-1E1B4B)
   ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
   ![Local only](https://img.shields.io/badge/cloud%20calls-0-22C55E)
+  [![Built by Am-berneal](https://img.shields.io/badge/built%20by-Am--berneal-E11D48)](https://github.com/Am-berneal)
 
   [Install](#run-it) · [Who it's for](#who-this-is-for--and-who-it-isnt) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Design decisions](#design-decisions) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo) · [Integrations](#integrations)
 </div>
@@ -332,4 +335,5 @@ node bin/cli.js scan ./demo   # dogfood
 ```
 
 MIT License · [npm](https://www.npmjs.com/package/promptverify) · [Issues](https://github.com/Am-berneal/promptverify/issues)
-Built by [Am-berneal](https://github.com/Am-berneal)
+
+> **Built by [Amberneal Singh](https://github.com/Am-berneal)** — Cybersecurity Student, BTech · Mohali, Punjab
