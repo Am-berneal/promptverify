@@ -331,5 +331,5 @@ npm test          # 4 checks — Scanner/Analyst/Fixer, offline, no Ollama neede
 node bin/cli.js scan ./demo   # dogfood
 ```
 
-MIT License · npm (not yet published) · [Issues](https://github.com/Am-berneal/promptverify/issues)
+MIT License · [npm](https://www.npmjs.com/package/promptverify) · [Issues](https://github.com/Am-berneal/promptverify/issues)
 Built by [Am-berneal](https://github.com/Am-berneal)
