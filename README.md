@@ -10,7 +10,7 @@
   ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
   ![Local only](https://img.shields.io/badge/cloud%20calls-0-22C55E)
 
-  [Install](#run-it) · [Who it's for](#who-this-is-for--and-who-it-isnt) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Design decisions](#design-decisions) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
+  [Install](#run-it) · [Who it's for](#who-this-is-for--and-who-it-isnt) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Design decisions](#design-decisions) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo) · [Integrations](#integrations)
 </div>
 
 ---
@@ -202,7 +202,11 @@ promptverify/
 │   ├── vulnerable.js        # intentionally unsafe buildPrompt()
 │   └── fixed.js             # hand-written safe example (for Scanner contrast)
 ├── scripts/
-│   └── smoke-test.js        # offline 4-check smoke test (Scanner/Analyst/Fixer only — `npm test`)
+│   ├── smoke-test.js        # offline 4-check smoke test (Scanner/Analyst/Fixer only — `npm test`)
+│   ├── benchmark-models.js  # real Consensus/Verifier benchmark across Ollama models — `npm run benchmark`
+│   └── pre-commit-example.sh # copy to .git/hooks/pre-commit or wire through husky
+├── .github/workflows/
+│   └── promptverify.yml     # real GitHub Action — `scan --ci`, dogfooded against this repo's own src/
 ├── assets/                  # logo + diagrams used in this README
 ├── dist/                    # compiled output (npm run build)
 ├── LICENSE                  # MIT
@@ -233,6 +237,34 @@ We're saying this upfront because a judge who finds the gap themselves trusts th
 **⚠️ Known limitation, not hidden:**
 - Consensus is 3 calls to the *same* model, different seeds — not 3 independent models. It catches single-call output inconsistency (real, measured problem), **not** a systematic blind spot the model has every time. Genuine multi-model consensus is next on the list.
 - "Confirmed exploitable/fixed" is scoped to the 3 payloads actually tested — not proof against payloads we didn't try.
+
+## Integrations
+
+Two real integrations exist today — both built on `scan`, deliberately, because it's the only command that's deterministic and Ollama-free. `full` and `verify` need a local model running, which a standard hosted CI runner doesn't have — that's a real constraint, not an oversight, and it's why there's no `full --ci` here.
+
+### GitHub Actions
+
+`.github/workflows/promptverify.yml` is included and already passes against this repo's own `src/` (dogfooded, not hypothetical — 5 candidate sites found, 0 flagged as likely-untrusted). To use it in your own project, copy the file in and point the last step at your own source directory:
+
+```yaml
+- run: node bin/cli.js scan ./src --ci
+```
+
+`--ci` exits with code 1 if any finding survives the Analyst's taint check, which fails the job. Add `--json` instead of (or alongside) `--ci` if you want to pipe findings into another tool rather than just gate the build:
+
+```bash
+node bin/cli.js scan ./src --json > findings.json
+```
+
+### Pre-commit hook
+
+`scripts/pre-commit-example.sh` runs the same `scan --ci` locally before a commit lands. Either copy it to `.git/hooks/pre-commit` directly (`chmod +x` it), or wire it through [husky](https://typicode.github.io/husky/) if the repo already uses it.
+
+### What's NOT a real integration yet
+
+- **PR comments** — the GitHub Action above fails the build; it doesn't post findings as an inline PR comment. That's a real, scoped next step (needs the GitHub API + a bot token), not done here.
+- **SARIF output** — would plug straight into GitHub's code-scanning UI; not implemented, `--json`'s shape would need mapping to the SARIF schema first.
+- **MCP server** — covered above in "What's real vs. simulated" — one stubbed tool, not something an IDE can meaningfully call yet.
 
 ## Run it
 

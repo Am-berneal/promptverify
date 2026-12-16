@@ -61,12 +61,22 @@ function printFindings(findings) {
 }
 program
     .command("scan <path>")
-    .description("Static scan only (Scanner + Analyst) — no Ollama required.")
-    .action((targetPath) => {
+    .description("Static scan only (Scanner + Analyst) — no Ollama required. Safe to run in CI.")
+    .option("--ci", "exit with code 1 if any findings are found (for CI pipelines)", false)
+    .option("--json", "print findings as JSON instead of human-readable text", false)
+    .action((targetPath, opts) => {
     const findings = (0, scanner_1.scanPath)(path.resolve(targetPath));
     const analyzed = (0, analyst_1.analyzeAll)(findings);
-    console.log(`Scanned ${targetPath} — ${findings.length} candidate site(s), ${analyzed.length} likely-untrusted.`);
-    printFindings(analyzed);
+    if (opts.json) {
+        console.log(JSON.stringify({ scanned: targetPath, candidateCount: findings.length, findings: analyzed }, null, 2));
+    }
+    else {
+        console.log(`Scanned ${targetPath} — ${findings.length} candidate site(s), ${analyzed.length} likely-untrusted.`);
+        printFindings(analyzed);
+    }
+    if (opts.ci && analyzed.length > 0) {
+        process.exitCode = 1;
+    }
 });
 program
     .command("full <path>")
