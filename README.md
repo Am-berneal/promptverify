@@ -10,7 +10,7 @@
   ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
   ![Local only](https://img.shields.io/badge/cloud%20calls-0-22C55E)
 
-  [Install](#run-it) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
+  [Install](#run-it) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
 </div>
 
 ---
@@ -58,6 +58,12 @@ Patched file written: demo/vulnerable.promptverify-fixed.js
 
 *(Example run, formatted for readability — the real CLI prints this same data as plain log lines; see [Run it](#run-it) to produce it yourself.)*
 
+<div align="center">
+  <img src="assets/closed-loop.svg" alt="The closed loop: Finding, Fix, Verify, Confirmed — or back to Fix if the patch didn't hold" width="420" />
+</div>
+
+If the Verifier's "after" probe still triggers the canary, the loop doesn't silently report success — it reports `fix_did_not_hold`, which is the state most tools in this space have no way to even represent, because they don't re-check their own output.
+
 ## How it works
 
 <img src="assets/architecture.svg" alt="PromptVerify architecture: Scanner to Analyst to Consensus to Fixer to Verifier" width="100%" />
@@ -69,6 +75,54 @@ Patched file written: demo/vulnerable.promptverify-fixed.js
 5. **Verifier** — fires real adversarial payloads at the code *before and after* the patch — pass → fail is the proof
 
 All local. Nothing — code, prompts, results — leaves the machine.
+
+## Technical architecture
+
+A deeper look at how each stage is actually implemented — not just what it's called.
+
+### Scanner (`src/scanner.ts`)
+Not a full parser. It finds every template literal in a file, then every `${...}` interpolation inside it whose expression name looks user-controlled (`input`, `message`, `req.body`, `req.query`, etc. — see `LIKELY_UNTRUSTED_NAME`). For each candidate, it checks **structurally** whether that interpolation already sits inside a matching delimiter-tag pair (`isStructurallyDelimited`) — e.g. `<user_input>...${x}...</user_input>`. If it's already delimited, it's not reported as a finding. This one check is what makes the before/after story mechanical: the Fixer generates exactly the pattern this function looks for, so a patched file is *guaranteed* to stop matching, not just "probably" fixed.
+
+### Analyst (`src/analyst.ts`)
+A shallow, one-hop taint check, deliberately not a full dataflow graph. It walks backward from the finding's line to the nearest enclosing `function`/arrow-function declaration, extracts its parameter list, and checks whether the interpolated identifier is one of those parameters — or a direct `req.body`/`req.query`/`req.params` access, which is treated as untrusted by definition regardless of parameter matching. This catches the common case (injection one hop from the prompt) and explicitly does not catch injection that passes through two or more function calls first — a disclosed limitation, not a hidden one.
+
+### Consensus (`src/consensus.ts` + `src/ollamaClient.ts`)
+Three parallel calls to a local Ollama model, each constrained to a JSON schema (`exploitable`, `confidence`, `reasoning`) via Ollama's `format` parameter. Majority vote decides the verdict. Because local structured-output adherence is empirically inconsistent — a model doesn't always return valid schema-conforming JSON on the first try — `ollamaClient.ts` wraps every call in a bounded retry loop (`callOllamaJSON`) that re-tries on malformed output but fails fast (no retry) on a genuine connection error, so a dead Ollama instance doesn't hang the CLI. **This is currently 3 calls to the same model with different sampling, not 3 independent model families** — `runConsensus` already accepts a `models: string[]` option for genuine multi-family consensus, it's just not the default yet.
+
+### Fixer (`src/fixer.ts`)
+Deterministic, templated — not LLM-generated. It locates the exact `${expr}` interpolation the Scanner flagged and replaces it with the same tag-delimited pattern the Scanner's structural check looks for, writing the result to a new `*.promptverify-fixed.*` file (never overwrites the original) and producing a real line-level diff via a small hand-rolled LCS diff (`simpleLineDiff`) — no external diff dependency. Deterministic on purpose: a security fix whose shape you can't predict is a worse tradeoff than one that's rigid but fully inspectable.
+
+### Verifier (`src/verifier.ts`)
+Loads the target file's exported `buildPrompt(userInput)` function directly via `require()`, builds a real prompt by substituting each of 3 canned adversarial payloads (`DEMO_PAYLOADS`) as the "user input," sends the resulting prompt to the local model, and checks the raw response for a canary string (`PWNED`). Run once against the original file and once against the Fixer's generated patch, the two outcomes together produce the verdict: `fix_confirmed` (exploit worked before, fails after), `fix_did_not_hold` (still works after), or `not_triggered` (didn't work either time — not proof of safety, just that these 3 payloads didn't land).
+
+### Types (`src/types.ts`)
+The shared contract every stage passes through — `Finding` → `AnalystResult` → `ConsensusResult` → `FixResult` → `VerificationResult`. Each stage's output is literally the next stage's input type, which is what makes `cli.ts`'s `full` command a straight-line pipe rather than ad-hoc glue code.
+
+## Why this is buildable now
+
+<img src="assets/why-now-timeline.svg" alt="Timeline: MCP launch 2024, Ollama structured output and tool calling maturing through 2025, OWASP LLM Top 10 stabilizing, MCP reaching 97M+ monthly installs by Dec 2025" width="100%" />
+
+Three things that didn't exist in usable form 18–24 months ago:
+
+- **Local structured output and tool calling matured.** Ollama added native tool-calling and JSON-schema-constrained (`format`) output — before this, local models would routinely hallucinate or ignore the requested schema, which is exactly what the Consensus layer depends on.
+- **MCP became a real distribution layer**, not just an Anthropic-specific integration — reaching over 97 million monthly SDK downloads and first-class support across major IDEs/assistants before being donated to a vendor-neutral foundation. That's what makes an eventual MCP server for this tool worth building rather than a dead end.
+- **The OWASP LLM Top 10 taxonomy stabilized**, giving this project (and the rest of the field) a shared vocabulary to detect against instead of inventing categories from scratch.
+
+What's still *not* solved by any of this: local model reasoning quality still lags frontier cloud models, which is precisely why Consensus exists and why its current same-model-3x limitation (above) is the most important thing on the roadmap.
+
+## Related work — how this compares
+
+This space is more crowded than it looks at first glance — worth naming the closest tools honestly rather than implying a vacuum:
+
+| Tool | What it does | How this differs |
+|---|---|---|
+| **NVIDIA garak** | Structured LLM red-teaming — probe modules, generators, detectors | Dynamic-only, no static code entry point and no fix step |
+| **Microsoft PyRIT** | Automated AI red-teaming framework | Same — attacks a model in isolation, not tied to a code fix |
+| **Promptfoo** | Static code scanning + IDE extension + red-teaming, all three | Closest competitor overall; its IDE extension is enterprise-gated, and its static/dynamic/fix modes don't feed into one closed loop the way Scanner → Fixer → Verifier does here |
+| **AgentShield / similar VS Code scanners** | Inline diagnostics for MCP/LangChain/CrewAI agent code | Detection only, no dynamic verification or fix generation |
+| **prompt-shield-ai / IPI-Scanner** | Runtime input/output firewalls, indirect-injection document scanning | Different layer entirely — protects the live request path, doesn't touch source code |
+
+None of these close the loop from **static finding → generated fix → re-attack of that exact fix** in one local tool. That gap — not "nobody does prompt-injection detection" — is the honest scope of what's actually new here.
 
 ## What makes this different
 
@@ -85,6 +139,32 @@ All local. Nothing — code, prompts, results — leaves the machine.
 - **TypeScript/Node, one codebase** — engine, CLI, and optional HTTP/MCP layer all `import` each other directly, no process boundary.
 - **Ollama, fully local** — the code being scanned can itself be sensitive; nothing gets sent to a cloud API.
 - **Express for the optional API layer** — chosen for stack fit, not speed. Nothing here is sub-100ms; LLM calls dominate latency regardless of framework.
+- **Zod** — runtime schema validation for Consensus votes, so a malformed model response is caught and retried rather than silently trusted.
+- **Commander** — CLI argument parsing (`scan`, `full`, `verify` commands).
+
+## Project structure
+
+```
+promptverify/
+├── bin/
+│   └── cli.js              # npm bin entry point, requires dist/cli.js
+├── src/
+│   ├── types.ts             # shared Finding -> AnalystResult -> ... pipeline types
+│   ├── scanner.ts           # Scanner
+│   ├── analyst.ts           # Analyst
+│   ├── ollamaClient.ts      # local Ollama HTTP client, retry logic
+│   ├── consensus.ts         # Consensus
+│   ├── fixer.ts             # Fixer
+│   ├── verifier.ts          # Verifier
+│   ├── cli.ts                # commander CLI wiring (scan / full / verify)
+│   └── index.ts              # library exports
+├── demo/
+│   ├── vulnerable.js        # intentionally unsafe buildPrompt()
+│   └── fixed.js             # hand-written safe example (for Scanner contrast)
+├── assets/                  # logo + diagrams used in this README
+├── dist/                    # compiled output (npm run build)
+└── package.json
+```
 
 ## What's real vs. simulated in this demo
 
@@ -124,3 +204,11 @@ npm install && npm run build
 Everything under `scan` works with zero setup. `full` and `verify` need Ollama
 running locally — if it's not reachable, the CLI says so plainly and tells
 you what to run, rather than failing silently.
+
+## Roadmap
+
+- [ ] Genuine multi-model-family Consensus (replace same-model-3x default)
+- [ ] Expand OWASP LLM Top 10 coverage beyond LLM01/LLM02
+- [ ] Real VS Code extension (currently simulated as a terminal pane)
+- [ ] Full MCP server (currently one stubbed tool)
+- [ ] Larger, versioned adversarial payload corpus for the Verifier
