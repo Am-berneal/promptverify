@@ -217,6 +217,12 @@ promptverify/
 npm test     # runs scripts/smoke-test.js — no Ollama needed, ~1 second
 ```
 
+<div align="center">
+  <img src="assets/test-results.svg" alt="npm test output: Scanner + Analyst + Fixer smoke test, 4/4 checks passed" width="700" />
+</div>
+
+*(This is the actual output from running `npm test` on this exact codebase — not a mockup.)*
+
 ## What's real vs. simulated in this demo
 
 We're saying this upfront because a judge who finds the gap themselves trusts the rest less than one we told directly.
@@ -241,6 +247,12 @@ We're saying this upfront because a judge who finds the gap themselves trusts th
 ## Integrations
 
 Two real integrations exist today — both built on `scan`, deliberately, because it's the only command that's deterministic and Ollama-free. `full` and `verify` need a local model running, which a standard hosted CI runner doesn't have — that's a real constraint, not an oversight, and it's why there's no `full --ci` here.
+
+<div align="center">
+  <img src="assets/ci-scan-results.svg" alt="scan --ci output: exit code 1 on the vulnerable demo file, exit code 0 on the fixed file, and exit code 0 scanning this repo's own src/ as its real CI check" width="700" />
+</div>
+
+*(Also real output, not a mockup — including the bottom panel, which is this repo's own `src/` passing its own `--ci` check.)*
 
 ### GitHub Actions
 
