@@ -4,7 +4,7 @@
   "description": "Local-first prompt-injection scanner that verifies its own fixes by re-attacking the patched code.",
   "type": "commonjs",
   "bin": {
-    "promptverify": "./bin/cli.js"
+    "promptverify": "bin/cli.js"
   },
   "files": [
     "dist",

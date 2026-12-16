@@ -5,6 +5,7 @@
 
   **Most LLM-security tools flag a problem and stop. PromptVerify re-attacks its own fix — and only calls it solved if the attack fails.**
 
+  [![npm version](https://img.shields.io/npm/v/promptverify.svg)](https://www.npmjs.com/package/promptverify)
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
   ![Runs on Ollama](https://img.shields.io/badge/runs%20on-Ollama-1E1B4B)
   ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
@@ -15,7 +16,7 @@
 
 ---
 
-> **Note:** `npm version` / `downloads` badges aren't included above because they'd be false right now — not published to npm yet. A `tests passing` badge isn't included either: there's a real 4-check smoke test (`npm test`, see [Project structure](#project-structure)), but calling that "the test suite" would overstate it — it covers Scanner/Analyst/Fixer only, not the Ollama-dependent Consensus/Verifier stages. Badge goes in once that gap's closed.
+> **Note:** A `downloads` badge isn't included above — the package was just published, so that number is 0/meaningless right now. A `tests passing` badge isn't included either: there's a real 4-check smoke test (`npm test`, see [Project structure](#project-structure)), but calling that "the test suite" would overstate it — it covers Scanner/Analyst/Fixer only, not the Ollama-dependent Consensus/Verifier stages. Badge goes in once that gap's closed.
 
 ## The problem
 
@@ -280,16 +281,29 @@ node bin/cli.js scan ./src --json > findings.json
 
 ## Run it
 
+**Option 1 — install from npm:**
+
 ```bash
-# this zip ships with node_modules and a pre-built dist/, so:
-ollama serve &              # in another terminal
+npm install -g promptverify
+# or, without installing globally:
+npx promptverify scan ./path/to/your/code
+
+ollama serve &              # in another terminal (needed only for `full` / `verify`)
 ollama pull llama3.2        # or any model you have — pass --model to use another
 
-node bin/cli.js scan ./demo              # static only, no Ollama needed
-node bin/cli.js full ./demo/vulnerable.js   # full pipeline: scan -> analyze -> consensus -> fix -> verify
+promptverify scan ./demo                    # static only, no Ollama needed
+promptverify full ./demo/vulnerable.js      # full pipeline: scan -> analyze -> consensus -> fix -> verify
+```
 
-# building from source instead of using the included dist/:
+**Option 2 — clone and build from source:**
+
+```bash
+git clone https://github.com/Am-berneal/promptverify
+cd promptverify
 npm install && npm run build
+
+node bin/cli.js scan ./demo
+node bin/cli.js full ./demo/vulnerable.js
 ```
 
 Everything under `scan` works with zero setup. `full` and `verify` need Ollama
