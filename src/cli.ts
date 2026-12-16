@@ -3,7 +3,7 @@ import { Command } from "commander";
 import * as path from "path";
 import { scanPath } from "./scanner";
 import { analyzeAll } from "./analyst";
-import { runConsensusForAll } from "./consensus";
+import { runConsensus } from "./consensus";
 import { generateFix } from "./fixer";
 import { verify } from "./verifier";
 import { OllamaUnavailableError } from "./ollamaClient";
@@ -67,11 +67,15 @@ program
 
       if (!opts.skipConsensus) {
         console.log(`\n== 3. Consensus (3x ${opts.model}) ==`);
-        const [consensusResult] = await runConsensusForAll([finding], {
+        // Always run consensus on the single finding this command was pointed
+        // at, regardless of its severity — runConsensusForAll's high-only
+        // filter is meant for bulk repo scans, not a single explicitly
+        // targeted finding here.
+        const consensusResult = await runConsensus(finding, {
           model: opts.model,
           host: opts.host,
         });
-        if (consensusResult) {
+        {
           consensusResult.votes.forEach((v, i) =>
             console.log(
               `  vote ${i + 1}: exploitable=${v.exploitable} confidence=${v.confidence.toFixed(2)} — ${v.reasoning}`

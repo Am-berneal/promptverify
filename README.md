@@ -15,7 +15,7 @@
 
 ---
 
-> **Note:** `npm version` / `downloads` / `tests passing` badges aren't included above because they'd be false right now — not published to npm yet, no automated test suite yet. They go in the moment both are true, not before.
+> **Note:** `npm version` / `downloads` badges aren't included above because they'd be false right now — not published to npm yet. A `tests passing` badge isn't included either: there's a real 4-check smoke test (`npm test`, see [Project structure](#project-structure)), but calling that "the test suite" would overstate it — it covers Scanner/Analyst/Fixer only, not the Ollama-dependent Consensus/Verifier stages. Badge goes in once that gap's closed.
 
 ## The problem
 
@@ -161,9 +161,16 @@ promptverify/
 ├── demo/
 │   ├── vulnerable.js        # intentionally unsafe buildPrompt()
 │   └── fixed.js             # hand-written safe example (for Scanner contrast)
+├── scripts/
+│   └── smoke-test.js        # offline 4-check smoke test (Scanner/Analyst/Fixer only — `npm test`)
 ├── assets/                  # logo + diagrams used in this README
 ├── dist/                    # compiled output (npm run build)
+├── LICENSE                  # MIT
 └── package.json
+```
+
+```bash
+npm test     # runs scripts/smoke-test.js — no Ollama needed, ~1 second
 ```
 
 ## What's real vs. simulated in this demo

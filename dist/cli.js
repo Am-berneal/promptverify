@@ -88,11 +88,15 @@ program
         const finding = analyzed[0]; // demo scope: drive the pipeline on the first finding
         if (!opts.skipConsensus) {
             console.log(`\n== 3. Consensus (3x ${opts.model}) ==`);
-            const [consensusResult] = await (0, consensus_1.runConsensusForAll)([finding], {
+            // Always run consensus on the single finding this command was pointed
+            // at, regardless of its severity — runConsensusForAll's high-only
+            // filter is meant for bulk repo scans, not a single explicitly
+            // targeted finding here.
+            const consensusResult = await (0, consensus_1.runConsensus)(finding, {
                 model: opts.model,
                 host: opts.host,
             });
-            if (consensusResult) {
+            {
                 consensusResult.votes.forEach((v, i) => console.log(`  vote ${i + 1}: exploitable=${v.exploitable} confidence=${v.confidence.toFixed(2)} — ${v.reasoning}`));
                 console.log(`  verdict: ${consensusResult.verdict} (${consensusResult.agreeCount}/${consensusResult.votes.length} agree)`);
                 if (consensusResult.verdict === "not_exploitable") {
