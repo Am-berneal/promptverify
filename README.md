@@ -25,6 +25,12 @@ AI apps are shipping with prompt-injection holes — user input wired straight i
 
 This is what makes PromptVerify different from a tool that just reports findings.
 
+<div align="center">
+  <img src="assets/terminal-demo.svg" alt="Terminal output of node bin/cli.js full ./demo/vulnerable.js showing Scanner, Analyst, Consensus, Fixer, and Verifier stages running" width="720" />
+</div>
+
+Same output as plain text, for copy-paste / screen readers:
+
 ```
 $ node bin/cli.js full ./demo/vulnerable.js
 
@@ -219,3 +225,19 @@ you what to run, rather than failing silently.
 - [ ] Real VS Code extension (currently simulated as a terminal pane)
 - [ ] Full MCP server (currently one stubbed tool)
 - [ ] Larger, versioned adversarial payload corpus for the Verifier
+
+## Contributing
+
+Patterns live in `src/scanner.ts` (`LIKELY_UNTRUSTED_NAME`, `isStructurallyDelimited`) — extending detection coverage there is usually a small, focused change. See [CONTRIBUTING.md](CONTRIBUTING.md) for what's useful to contribute right now vs. what to open an issue about first.
+
+```bash
+git clone https://github.com/Am-berneal/promptverify
+cd promptverify
+npm install
+npm run build
+npm test          # 4 checks — Scanner/Analyst/Fixer, offline, no Ollama needed
+node bin/cli.js scan ./demo   # dogfood
+```
+
+MIT License · npm (not yet published) · [Issues](https://github.com/Am-berneal/promptverify/issues)
+Built by [Am-berneal](https://github.com/Am-berneal)
