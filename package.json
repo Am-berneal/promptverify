@@ -17,7 +17,8 @@
     "scan": "node bin/cli.js scan ./demo",
     "full": "node bin/cli.js full ./demo/vulnerable.js",
     "verify": "node bin/cli.js verify ./demo/vulnerable.js ./demo/fixed.js",
-    "test": "node scripts/smoke-test.js"
+    "test": "node scripts/smoke-test.js",
+    "benchmark": "node scripts/benchmark-models.js"
   },
   "engines": {
     "node": ">=18"

@@ -10,7 +10,7 @@
   ![Node](https://img.shields.io/badge/node-%3E%3D18-22C55E)
   ![Local only](https://img.shields.io/badge/cloud%20calls-0-22C55E)
 
-  [Install](#run-it) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
+  [Install](#run-it) · [Who it's for](#who-this-is-for--and-who-it-isnt) · [The verify loop](#the-verify-loop) · [How it works](#how-it-works) · [Technical architecture](#technical-architecture) · [Design decisions](#design-decisions) · [Why now](#why-this-is-buildable-now) · [Related work](#related-work--how-this-compares) · [What's real vs. simulated](#whats-real-vs-simulated-in-this-demo)
 </div>
 
 ---
@@ -20,6 +20,12 @@
 ## The problem
 
 AI apps are shipping with prompt-injection holes — user input wired straight into the instructions an LLM follows — because normal code scanners don't know what a "prompt" is. Tools that *do* understand this threat (garak, PyRIT, Promptfoo) either flag it and stop, or red-team it in a mode totally disconnected from any fix. **Nobody closes the loop: found → fixed → re-checked.**
+
+## Who this is for — and who it isn't
+
+**This is for:** a solo developer or small team shipping an app that calls an LLM, who wants a fast, local, zero-setup-cost check for the most common prompt-injection mistake (unsanitized input wired straight into a prompt) without sending code to a cloud API or standing up enterprise tooling.
+
+**This is NOT for:** a compliance-driven security team needing broad OWASP LLM Top 10 coverage (we detect 2 of 10 categories right now), an air-gapped/audited deployment needing a verified test suite (we have a 4-check smoke test, not a certified one), or anyone who needs multi-language support (JS/TS only). For any of those, garak, PyRIT, or Promptfoo are the more mature choice today — see [Related work](#related-work--how-this-compares).
 
 ## The verify loop
 
@@ -86,6 +92,12 @@ All local. Nothing — code, prompts, results — leaves the machine.
 
 A deeper look at how each stage is actually implemented — not just what it's called.
 
+<div align="center">
+  <img src="assets/system-architecture.svg" alt="Full system diagram: terminal invokes the CLI, which drives the in-process Engine (Scanner, Analyst, Consensus, Fixer, Verifier), reading and writing your filesystem directly and making the one outbound call to a local Ollama instance on localhost:11434 — nothing else leaves the machine" width="100%" />
+</div>
+
+The pipeline diagram earlier shows *what happens*; this one shows *where it happens* — which parts are inside the Node process, which parts touch your filesystem, and that there is exactly one network call in the entire system, to `localhost`, never further.
+
 ### Scanner (`src/scanner.ts`)
 Not a full parser. It finds every template literal in a file, then every `${...}` interpolation inside it whose expression name looks user-controlled (`input`, `message`, `req.body`, `req.query`, etc. — see `LIKELY_UNTRUSTED_NAME`). For each candidate, it checks **structurally** whether that interpolation already sits inside a matching delimiter-tag pair (`isStructurallyDelimited`) — e.g. `<user_input>...${x}...</user_input>`. If it's already delimited, it's not reported as a finding. This one check is what makes the before/after story mechanical: the Fixer generates exactly the pattern this function looks for, so a patched file is *guaranteed* to stop matching, not just "probably" fixed.
 
@@ -103,6 +115,28 @@ Loads the target file's exported `buildPrompt(userInput)` function directly via 
 
 ### Types (`src/types.ts`)
 The shared contract every stage passes through — `Finding` → `AnalystResult` → `ConsensusResult` → `FixResult` → `VerificationResult`. Each stage's output is literally the next stage's input type, which is what makes `cli.ts`'s `full` command a straight-line pipe rather than ad-hoc glue code.
+
+## Design decisions
+
+The plain-language reasoning behind choices that aren't obvious from the code alone — written the way we'd actually answer "why this, specifically?" rather than how a pitch deck would.
+
+**Why regex/AST pattern matching instead of a full taint-analysis engine?**
+We only need to catch a handful of known-shape call sites — interpolation into an LLM SDK call — and a full static analyzer is weeks of work for marginal gain at this stage. It trades completeness for speed: it'll miss obfuscated or unusual code shapes, but on real OpenAI/Anthropic SDK usage it catches the common case reliably.
+
+**Why a templated Fixer instead of an LLM-generated patch?**
+A templated fix is deterministic and verifiable — we know exactly what it changes and can test that change against the Verifier every time. An LLM-generated patch would be more flexible but introduces its own correctness risk, which is the wrong tradeoff for a security fix we're claiming to have confirmed works.
+
+**Why fire the exploit again after the fix, instead of trusting the patch?**
+Static analysis alone only tells you something is *theoretically* reachable — it doesn't tell you whether the fix actually closed the hole. Firing the payload and checking for a canary string in the model's output is a simple, falsifiable test: either the model said the thing it shouldn't have, or it didn't.
+
+**Why fully local via Ollama instead of a cloud API?**
+The code and prompts being scanned may themselves contain sensitive application logic, and a security tool that phones that logic to a third party undercuts its own premise. The real cost of that choice is detection quality: local 7B–30B models reason less reliably than frontier cloud models, which is why Consensus has retry/validation logic built around it instead of assuming clean output.
+
+**Why 3 calls to the same model instead of 3 different models, if "independent consensus" is the goal?**
+It isn't, yet — this is a disclosed limitation, not a hidden design choice. Same-model-3-votes catches single-call output inconsistency (a real, measured problem with local structured-output reliability) but does not protect against a systematic blind spot the model has on every call. Genuinely independent multi-family consensus (`runConsensus`'s `models` option already supports it) is the single highest-value thing on the roadmap.
+
+**Why a CLI first, not a VS Code extension?**
+A CLI is the entire mechanism with none of the packaging overhead — marketplace publishing, extension host APIs, UI — that doesn't change whether the core detection/verification loop actually works. Everything an IDE extension would need already exists as a library call; the extension is a thin wrapper that hasn't been built yet, not a different system.
 
 ## Why this is buildable now
 
